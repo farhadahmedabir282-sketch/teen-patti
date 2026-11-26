@@ -1,0 +1,122 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private player profile, virtual coin balance, XP, level, and bound email.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the player" },
+        "displayName": { "type": "string", "description": "Player display name" },
+        "photoUrl": { "type": "string", "description": "Optional profile photo URL" },
+        "email": { "type": "string", "description": "Google account email (owner-only PII)" },
+        "boundEmail": { "type": "string", "description": "Optional bound notification email (owner-only PII)" },
+        "friendCode": { "type": "string", "description": "Shareable friend invite code" },
+        "agentCode": { "type": "string", "description": "Optional club/agent bind code" },
+        "coins": { "type": "integer", "description": "Virtual practice coins balance" },
+        "xp": { "type": "integer", "description": "Player experience points" },
+        "level": { "type": "integer", "description": "Current player level" },
+        "gamesPlayed": { "type": "integer", "description": "Total rounds played" },
+        "gamesWon": { "type": "integer", "description": "Total rounds won" },
+        "lastFreeSpinAt": { "type": "string", "format": "date-time", "description": "Timestamp of last free spin (FieldValue.serverTimestamp())" },
+        "lastDailyBonusAt": { "type": "string", "format": "date-time", "description": "Timestamp of last daily coin claim (FieldValue.serverTimestamp())" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["userId", "displayName", "friendCode", "coins", "xp", "level", "gamesPlayed", "gamesWon", "createdAt", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public ranking entry without PII for global leaderboard and friend lookup.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Player UID" },
+        "displayName": { "type": "string", "description": "Player display name" },
+        "photoUrl": { "type": "string", "description": "Optional avatar URL" },
+        "friendCode": { "type": "string", "description": "Shareable friend code" },
+        "coins": { "type": "integer", "description": "Virtual points balance" },
+        "level": { "type": "integer", "description": "Player level" },
+        "gamesWon": { "type": "integer", "description": "Total wins" },
+        "publicVisible": { "type": "boolean", "description": "True when listed on public leaderboard" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["userId", "displayName", "friendCode", "coins", "level", "gamesWon", "publicVisible", "createdAt", "updatedAt"]
+    },
+    "FriendEntry": {
+      "title": "FriendEntry",
+      "description": "Added friend record scoped under the owner user.",
+      "type": "object",
+      "properties": {
+        "friendUid": { "type": "string", "description": "Friend UID" },
+        "displayName": { "type": "string", "description": "Friend display name" },
+        "friendCode": { "type": "string", "description": "Friend share code" },
+        "level": { "type": "integer", "description": "Friend level" },
+        "coins": { "type": "integer", "description": "Friend virtual coins" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["friendUid", "displayName", "friendCode", "level", "coins", "createdAt", "updatedAt"]
+    },
+    "UserMessage": {
+      "title": "UserMessage",
+      "description": "Inbox, notice, or support message stored per user.",
+      "type": "object",
+      "properties": {
+        "sender": { "type": "string", "description": "Sender label" },
+        "subject": { "type": "string", "description": "Message subject" },
+        "body": { "type": "string", "description": "Message content" },
+        "category": { "type": "string", "enum": ["inbox", "notice", "support"], "description": "Message category" },
+        "readStatus": { "type": "boolean", "description": "Whether message has been read" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["sender", "subject", "body", "category", "readStatus", "createdAt", "updatedAt"]
+    },
+    "MultiplayerRoom": {
+      "title": "MultiplayerRoom",
+      "description": "Online multiplayer Teen Patti private table synced in real time.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string", "description": "Uppercase 6-character room code matching document ID" },
+        "hostId": { "type": "string", "description": "UID of room creator" },
+        "gameMode": { "type": "string", "description": "Game mode title" },
+        "status": { "type": "string", "enum": ["waiting", "playing", "showdown", "finished"], "description": "Table lifecycle state" },
+        "bootAmount": { "type": "integer", "description": "Practice table boot amount" },
+        "pot": { "type": "integer", "description": "Current virtual pot" },
+        "currentStake": { "type": "integer", "description": "Current blind stake amount" },
+        "roundNumber": { "type": "integer", "description": "Current round number" },
+        "turnUid": { "type": "string", "description": "UID of player whose turn it is" },
+        "winnerUid": { "type": "string", "description": "UID of round winner" },
+        "winnerName": { "type": "string", "description": "Display name of round winner" },
+        "winnerHand": { "type": "string", "description": "Winning Teen Patti hand description" },
+        "memberUids": { "type": "array", "description": "Bounded list of up to 4 member UIDs" },
+        "seats": { "type": "array", "description": "Bounded list of up to 4 player seat maps" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["roomCode", "hostId", "gameMode", "status", "bootAmount", "pot", "currentStake", "roundNumber", "turnUid", "winnerUid", "winnerName", "winnerHand", "memberUids", "seats", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private player profile and virtual points wallet"
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public ranking summary without PII"
+    },
+    "/users/{userId}/friends/{friendId}": {
+      "schema": { "$ref": "#/entities/FriendEntry" },
+      "description": "Owner-scoped friends list"
+    },
+    "/users/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/UserMessage" },
+      "description": "Owner-scoped inbox, notice, and support messages"
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/MultiplayerRoom" },
+      "description": "Online multiplayer private Teen Patti tables"
+    }
+  }
+}

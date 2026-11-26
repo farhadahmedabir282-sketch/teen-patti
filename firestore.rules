@@ -1,0 +1,294 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
+             data.friendCode is string && data.friendCode.size() >= 4 && data.friendCode.size() <= 16 &&
+             data.coins is int && data.coins >= 0 && data.coins <= 1000000000 &&
+             data.xp is int && data.xp >= 0 &&
+             data.level is int && data.level >= 1 && data.level <= 999 &&
+             data.gamesPlayed is int && data.gamesPlayed >= 0 &&
+             data.gamesWon is int && data.gamesWon >= 0 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             (!('boundEmail' in data) || (data.boundEmail is string && data.boundEmail.size() <= 120)) &&
+             (!('agentCode' in data) || (data.agentCode is string && data.agentCode.size() <= 24)) &&
+             (!('lastFreeSpinAt' in data) || (data.lastFreeSpinAt is timestamp && data.lastFreeSpinAt <= request.time)) &&
+             (!('lastDailyBonusAt' in data) || (data.lastDailyBonusAt is timestamp && data.lastDailyBonusAt <= request.time));
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
+             data.friendCode is string && data.friendCode.size() >= 4 && data.friendCode.size() <= 16 &&
+             data.coins is int && data.coins >= 0 && data.coins <= 1000000000 &&
+             data.level is int && data.level >= 1 && data.level <= 999 &&
+             data.gamesWon is int && data.gamesWon >= 0 &&
+             data.publicVisible is bool &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500));
+    }
+
+    function isValidFriend(data) {
+      return data.friendUid is string && data.friendUid.size() >= 1 && data.friendUid.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
+             data.friendCode is string && data.friendCode.size() >= 4 && data.friendCode.size() <= 16 &&
+             data.level is int && data.level >= 1 && data.level <= 999 &&
+             data.coins is int && data.coins >= 0;
+    }
+
+    function isValidUserMessage(data) {
+      return data.sender is string && data.sender.size() >= 1 && data.sender.size() <= 60 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 1000 &&
+             data.category in ['inbox', 'notice', 'support'] &&
+             data.readStatus is bool;
+    }
+
+    function isValidRoom(data) {
+      return data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 12 &&
+             data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             data.gameMode is string && data.gameMode.size() >= 1 && data.gameMode.size() <= 40 &&
+             data.status in ['waiting', 'playing', 'showdown', 'finished'] &&
+             data.bootAmount is int && data.bootAmount >= 10 && data.bootAmount <= 100000 &&
+             data.pot is int && data.pot >= 0 &&
+             data.currentStake is int && data.currentStake >= 10 &&
+             data.roundNumber is int && data.roundNumber >= 0 &&
+             data.turnUid is string && data.turnUid.size() <= 128 &&
+             data.winnerUid is string && data.winnerUid.size() <= 128 &&
+             data.winnerName is string && data.winnerName.size() <= 60 &&
+             data.winnerHand is string && data.winnerHand.size() <= 80 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 4 &&
+             data.memberUids[0] is string &&
+             data.seats is list && data.seats.size() >= 1 && data.seats.size() <= 4 &&
+             data.seats[0] is map;
+    }
+
+    // 1. Private User Profile & Virtual Wallet (Owner-only PII protection)
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'friendCode', 'coins', 'xp',
+                         'level', 'gamesPlayed', 'gamesWon', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'photoUrl', 'email', 'boundEmail',
+                         'friendCode', 'agentCode', 'coins', 'xp', 'level',
+                         'gamesPlayed', 'gamesWon', 'lastFreeSpinAt', 'lastDailyBonusAt',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'photoUrl', 'email', 'boundEmail', 'agentCode',
+                         'coins', 'xp', 'level', 'gamesPlayed', 'gamesWon',
+                         'lastFreeSpinAt', 'lastDailyBonusAt', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      // Friends subcollection (Owner-scoped)
+      match /friends/{friendId} {
+        allow get: if isSignedIn() && isValidId(friendId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(friendId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll([
+                           'friendUid', 'displayName', 'friendCode', 'level', 'coins', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'friendUid', 'displayName', 'friendCode', 'level', 'coins', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp &&
+                         incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time &&
+                         isValidFriend(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(friendId) &&
+                         isValidFriend(incoming()) &&
+                         request.auth.uid == userId &&
+                         incoming().friendUid == existing().friendUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'displayName', 'friendCode', 'level', 'coins', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(friendId) && request.auth.uid == userId;
+      }
+
+      // Messages / Inbox / Support subcollection (Owner-scoped)
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(messageId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(messageId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll([
+                           'sender', 'subject', 'body', 'category', 'readStatus', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'sender', 'subject', 'body', 'category', 'readStatus', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp &&
+                         incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time &&
+                         isValidUserMessage(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(messageId) &&
+                         isValidUserMessage(incoming()) &&
+                         request.auth.uid == userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['readStatus', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(messageId) && request.auth.uid == userId;
+      }
+    }
+
+    // 2. Public Leaderboard (PII-free)
+    match /leaderboard/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) &&
+                    (resource.data.publicVisible == true || request.auth.uid == userId);
+      allow list: if isSignedIn() && resource.data.publicVisible == true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'friendCode', 'coins', 'level',
+                         'gamesWon', 'publicVisible', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'photoUrl', 'friendCode', 'coins',
+                         'level', 'gamesWon', 'publicVisible', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidLeaderboardEntry(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidLeaderboardEntry(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'photoUrl', 'coins', 'level', 'gamesWon', 'publicVisible', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // 3. Online Multiplayer Rooms
+    match /rooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       incoming().hostId == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().roomCode == roomId &&
+                       incoming().status == 'waiting' &&
+                       incoming().keys().hasAll([
+                         'roomCode', 'hostId', 'gameMode', 'status', 'bootAmount',
+                         'pot', 'currentStake', 'roundNumber', 'turnUid',
+                         'winnerUid', 'winnerName', 'winnerHand', 'memberUids',
+                         'seats', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'roomCode', 'hostId', 'gameMode', 'status', 'bootAmount',
+                         'pot', 'currentStake', 'roundNumber', 'turnUid',
+                         'winnerUid', 'winnerName', 'winnerHand', 'memberUids',
+                         'seats', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidRoom(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       existing().status != 'finished' &&
+                       isValidRoom(incoming()) &&
+                       incoming().hostId == existing().hostId &&
+                       incoming().roomCode == existing().roomCode &&
+                       incoming().gameMode == existing().gameMode &&
+                       incoming().bootAmount == existing().bootAmount &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       (
+                         // Action: Join waiting room by room code
+                         (existing().status == 'waiting' &&
+                          !(request.auth.uid in existing().memberUids) &&
+                          request.auth.uid in incoming().memberUids &&
+                          existing().memberUids.size() < 4 &&
+                          incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'seats', 'updatedAt'])) ||
+                         // Action: Member gameplay turn, deal, showdown, leave, or finish
+                         (request.auth.uid in existing().memberUids &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'status', 'pot', 'currentStake', 'roundNumber', 'turnUid',
+                            'winnerUid', 'winnerName', 'winnerHand', 'memberUids', 'seats', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(roomId) && existing().hostId == request.auth.uid;
+    }
+  }
+}

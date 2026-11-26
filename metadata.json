@@ -1,0 +1,6 @@
+{
+  "name": "Teen Patti",
+  "description": "Free-to-play online multiplayer Teen Patti and practice casino card games using virtual points only.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
